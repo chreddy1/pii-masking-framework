@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    logback-spring.xml
+    Example appender configuration for integrating the PII Masking Framework
+    into an existing Spring Boot application.
+
+    This is the configuration shown in Listing 1 of the manuscript:
+    "An Asynchronous Framework for Near-Real-Time PII Detection and Masking
+    in Distributed Logging Systems" - Ravikanth Somireddy.
+
+    IMPORTANT: The PiiMaskingJmsAppender operates non-blocking.
+    The application thread is released immediately after enqueue.
+    Only E[S_enq] ~2-5ms is added to the application thread.
+-->
+<configuration>
+
+    <!-- Console appender for local development -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!--
+        PII Masking JMS Appender
+        Intercepts all log events and dispatches them asynchronously to the
+        JMS masking queue. No modification to application business logic required
+        beyond adding this appender reference.
+    -->
+    <appender name="PII_ASYNC" class="com.company.pii.appender.PiiMaskingJmsAppender">
+        <!-- ActiveMQ broker URL -->
+        <brokerUrl>${ACTIVEMQ_BROKER_URL:-tcp://localhost:61616}</brokerUrl>
+
+        <!-- JMS queue name (must match jms.masking.queue in application.yml) -->
+        <queueName>pii.masking.inbound</queueName>
+
+        <!-- Content type for parser routing in masking service -->
+        <contentType>application/json</contentType>
+
+        <!-- TTL = 300,000ms: limits PII exposure window in queue (Section 4.7) -->
+        <timeToLive>300000</timeToLive>
+
+        <!-- High-water mark: triggers back-off when queue depth exceeds this -->
+        <highWaterMark>10000</highWaterMark>
+
+        <!-- Back-off: 100ms initial, 2x multiplier, 30s maximum -->
+        <backOffInitialInterval>100</backOffInitialInterval>
+        <backOffMultiplier>2.0</backOffMultiplier>
+        <backOffMaxInterval>30000</backOffMaxInterval>
+
+        <!-- Originating application name, forwarded with each log message -->
+        <sourceApplication>${spring.application.name:-unknown}</sourceApplication>
+    </appender>
+
+    <!--
+        Wrap in AsyncAppender for additional thread isolation.
+        The PiiMaskingJmsAppender is already non-blocking, but AsyncAppender
+        provides an additional buffer and prevents any JMS errors from
+        propagating to the application thread.
+    -->
+    <appender name="ASYNC_PII" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="PII_ASYNC" />
+        <queueSize>512</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+    </appender>
+
+    <!-- Root logger: sends all INFO+ events through the PII masking pipeline -->
+    <root level="INFO">
+        <appender-ref ref="CONSOLE" />
+        <appender-ref ref="ASYNC_PII" />
+    </root>
+
+    <!-- Suppress noisy framework logs -->
+    <logger name="org.apache.activemq" level="WARN" />
+    <logger name="org.springframework.jms" level="WARN" />
+
+</configuration>

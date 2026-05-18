@@ -1,0 +1,4 @@
+flask==3.0.0
+spacy==3.7.2
+# en_core_web_trf is installed separately:
+# python -m spacy download en_core_web_trf

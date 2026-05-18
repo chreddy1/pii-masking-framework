@@ -1,0 +1,81 @@
+# masking-policy.yml
+# Externalised masking policy configuration.
+# This file can be updated and hot-reloaded without service restart
+# (requires Spring Cloud Config or manual restart otherwise).
+#
+# Aligned with Section 4.4 (Content-Type Routing) of the manuscript.
+#
+# Field-risk mapping: limits NER inference to high-risk fields only
+# for JSON and XML content types, reducing unnecessary computation.
+# Plain-text messages are always processed in full.
+
+highRiskFields:
+  json:
+    - email
+    - firstName
+    - lastName
+    - name
+    - fullName
+    - displayName
+    - phone
+    - phoneNumber
+    - mobileNumber
+    - ssn
+    - socialSecurityNumber
+    - address
+    - streetAddress
+    - creditCard
+    - cardNumber
+    - accountNumber
+    - dateOfBirth
+    - dob
+    - ipAddress
+    - username
+    - userId
+  xml:
+    - Email
+    - Name
+    - FirstName
+    - LastName
+    - PhoneNumber
+    - SSN
+    - Address
+    - CreditCard
+    - AccountNumber
+    - DateOfBirth
+    - IPAddress
+    - Username
+
+# Masking strategy per entity type.
+# Options: SUBSTITUTION | PSEUDONYMISATION | ENCRYPTION
+#
+# SUBSTITUTION:    Replaces with [REDACTED-TYPE] tag. Non-reversible.
+#                  Lowest computational cost. Recommended for most types.
+# PSEUDONYMISATION: HMAC-SHA256 deterministic pseudonym. Preserves
+#                  referential consistency across a log session.
+#                  Recommended for named entities (PERSON, ORG).
+# ENCRYPTION:      AES-256-GCM. Reversible with the correct key.
+#                  Use only when the original value must be recoverable.
+strategyByEntityType:
+  EMAIL:         SUBSTITUTION
+  PHONE:         SUBSTITUTION
+  SSN:           SUBSTITUTION
+  CREDIT_CARD:   SUBSTITUTION
+  IP_ADDRESS:    SUBSTITUTION
+  DATE_OF_BIRTH: SUBSTITUTION
+  PERSON:        PSEUDONYMISATION
+  ORGANISATION:  PSEUDONYMISATION
+  LOCATION:      SUBSTITUTION
+  FINANCIAL:     SUBSTITUTION
+  UNKNOWN:       SUBSTITUTION
+
+# NER stage control.
+# Set to false for structured log formats (HDFS-style infrastructure logs)
+# to improve throughput by ~18% at a cost of ~0.02 F1 points.
+# See Section 7.10, Table 8 (Stage Selection Analysis) of the manuscript.
+nerEnabled: true
+
+# Pseudonymisation salt.
+# MUST be replaced with a securely generated value in production.
+# Store in KMS or Vault; do not commit real salt to source control.
+pseudonymisationSalt: "REPLACE-WITH-SECURE-SALT-FROM-KMS"
